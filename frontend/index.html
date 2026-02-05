@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Sistem Voting Blockchain</title>
+
+  <!-- Bootstrap -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+
+  <!-- Ethers v5 (WAJIB UMD) -->
+  <script src="https://unpkg.com/ethers@5.7.2/dist/ethers.umd.min.js"></script>
+</head>
+
+<body class="bg-light">
+
+<div class="container py-5">
+  <h1 class="text-center mb-4">🗳️ Sistem Voting Berbasis Blockchain</h1>
+
+  <!-- WALLET -->
+  <div class="text-center mb-4">
+    <button class="btn btn-primary" onclick="connectWallet()">Hubungkan Wallet</button>
+    <p id="wallet" class="mt-2 text-muted"></p>
+  </div>
+
+  <!-- ADMIN PANEL -->
+  <div class="card mb-4">
+    <div class="card-header bg-dark text-white">Admin Panel</div>
+    <div class="card-body">
+      <input type="text" id="candidateName" class="form-control mb-2" placeholder="Nama Kandidat">
+      <button class="btn btn-success w-100" onclick="addCandidate()">Tambah Kandidat</button>
+    </div>
+  </div>
+
+  <!-- DAFTAR KANDIDAT -->
+  <div class="card">
+    <div class="card-header bg-primary text-white">Daftar Kandidat</div>
+    <ul class="list-group list-group-flush" id="candidateList"></ul>
+  </div>
+</div>
+
+<script>
+/* =============================
+   GLOBAL VARIABLE
+============================= */
+let provider, signer, contract;
+
+/* =============================
+   GANTI JIKA CONTRACT BARU
+============================= */
+const contractAddress = "0x754f210407CF61343e6a0a2296C7C9aA8de63077";
+
+/* =============================
+   ABI SESUAI SMART CONTRACT
+============================= */
+const contractABI = [
+  "function addCandidate(string)",
+  "function vote(uint)",
+  "function getCandidatesCount() view returns (uint)",
+  "function candidates(uint) view returns (string name, uint voteCount)"
+];
+
+/* =============================
+   CONNECT WALLET
+============================= */
+async function connectWallet() {
+  if (!window.ethereum) {
+    alert("MetaMask tidak ditemukan");
+    return;
+  }
+
+  provider = new ethers.providers.Web3Provider(window.ethereum);
+  await provider.send("eth_requestAccounts", []);
+  signer = provider.getSigner();
+
+  const network = await provider.getNetwork();
+  if (network.chainId !== 11155111) {
+    alert("Silakan gunakan Sepolia Testnet");
+    return;
+  }
+
+  contract = new ethers.Contract(contractAddress, contractABI, signer);
+
+  const address = await signer.getAddress();
+  document.getElementById("wallet").innerText = "Wallet: " + address;
+
+  loadCandidates();
+}
+
+/* =============================
+   TAMBAH KANDIDAT (ADMIN)
+============================= */
+async function addCandidate() {
+  if (!contract) {
+    alert("Hubungkan wallet terlebih dahulu");
+    return;
+  }
+
+  const name = document.getElementById("candidateName").value.trim();
+  if (!name) {
+    alert("Nama kandidat tidak boleh kosong");
+    return;
+  }
+
+  const tx = await contract.addCandidate(name);
+  await tx.wait();
+
+  document.getElementById("candidateName").value = "";
+  loadCandidates();
+}
+
+/* =============================
+   VOTE
+============================= */
+async function vote(index) {
+  if (!contract) {
+    alert("Hubungkan wallet terlebih dahulu");
+    return;
+  }
+
+  const tx = await contract.vote(index);
+  await tx.wait();
+
+  alert("Voting berhasil!");
+  loadCandidates();
+}
+
+/* =============================
+   LOAD KANDIDAT
+============================= */
+async function loadCandidates() {
+  const list = document.getElementById("candidateList");
+  list.innerHTML = "";
+
+  const count = (await contract.getCandidatesCount()).toNumber();
+
+  if (count === 0) {
+    list.innerHTML = `<li class="list-group-item text-center text-muted">
+      Belum ada kandidat
+    </li>`;
+    return;
+  }
+
+  for (let i = 0; i < count; i++) {
+    const c = await contract.candidates(i);
+
+    const li = document.createElement("li");
+    li.className = "list-group-item d-flex justify-content-between align-items-center";
+    li.innerHTML = `
+      <div>
+        <strong>${c.name}</strong><br>
+        <small>${c.voteCount} suara</small>
+      </div>
+      <button class="btn btn-outline-primary btn-sm" onclick="vote(${i})">
+        Vote
+      </button>
+    `;
+    list.appendChild(li);
+  }
+}
+</script>
+
+</body>
+</html>
